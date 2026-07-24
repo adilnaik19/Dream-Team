@@ -1,9 +1,11 @@
 import { Worker } from 'bullmq';
 import { env } from '../config/env';
 import { logger } from '../config/logger';
-import { QUEUE_NAMES, redisConnection } from '../config/redis';
+import { getRedisConnection, QUEUE_NAMES } from '../config/redis';
 import { GenerationJobData } from '../queues/generationQueue';
 import { generationService } from '../services/generationService';
+
+const redisConnection = getRedisConnection();
 
 /**
  * Background worker that runs persisted generation jobs off the request path.
