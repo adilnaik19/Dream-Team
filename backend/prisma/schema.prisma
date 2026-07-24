@@ -1,0 +1,186 @@
+// My Dream Team — Prisma schema
+// PostgreSQL data model for matches, players, generation jobs, fantasy teams,
+// users and audit logs.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+enum TeamSide {
+  A
+  B
+}
+
+enum PlayerRole {
+  WK
+  BAT
+  AR
+  BOWL
+}
+
+enum MatchStatus {
+  UPCOMING
+  LIVE
+  COMPLETED
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum TeamCategory {
+  SAFE
+  BALANCED
+  DIFFERENTIAL
+  GRAND_LEAGUE
+  HIGH_RISK
+  LOW_RISK
+}
+
+model User {
+  id           String          @id @default(cuid())
+  email        String          @unique
+  passwordHash String
+  name         String
+  role         Role            @default(USER)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  jobs         GenerationJob[]
+  auditLogs    AuditLog[]
+
+  @@map("users")
+}
+
+model Match {
+  id         String          @id @default(cuid())
+  name       String
+  teamA      String
+  teamB      String
+  venue      String
+  toss       String?
+  matchType  String
+  startTime  DateTime
+  status     MatchStatus     @default(UPCOMING)
+  venueBias  Float           @default(0)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  players    Player[]
+  jobs       GenerationJob[]
+  teams      FantasyTeam[]
+
+  @@index([status, startTime])
+  @@map("matches")
+}
+
+model Player {
+  id              String        @id @default(cuid())
+  matchId         String
+  match           Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  name            String
+  team            TeamSide
+  role            PlayerRole
+  credits         Float
+  selectionPct    Float         @default(0)
+  captainPct      Float         @default(0)
+  viceCaptainPct  Float         @default(0)
+  projectedPoints Float         @default(0)
+  recentForm      Float         @default(0)
+  battingOrder    Int           @default(0)
+  bowlingType     String?
+  expectedOvers   Float         @default(0)
+  riskRating      Float         @default(0)
+  isLocked        Boolean       @default(false)
+  isExcluded      Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([matchId])
+  @@index([matchId, team])
+  @@index([matchId, role])
+  @@map("players")
+}
+
+model GenerationJob {
+  id             String        @id @default(cuid())
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matchId        String
+  match          Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  status         JobStatus     @default(PENDING)
+  config         Json
+  requested      Int           @default(0)
+  totalGenerated Int           @default(0)
+  error          String?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  teams          FantasyTeam[]
+
+  @@index([userId])
+  @@index([matchId])
+  @@index([status])
+  @@map("generation_jobs")
+}
+
+model FantasyTeam {
+  id              String        @id @default(cuid())
+  jobId           String
+  job             GenerationJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  matchId         String
+  match           Match         @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  playerIds       String[]
+  captainId       String
+  viceCaptainId   String
+  credits         Float
+  projectedPoints Float
+  score           Float
+  teamACount      Int
+  teamBCount      Int
+  wkCount         Int
+  batCount        Int
+  arCount         Int
+  bowlCount       Int
+  riskScore       Float
+  category        TeamCategory
+  fingerprint     String
+  createdAt       DateTime      @default(now())
+
+  @@unique([jobId, fingerprint])
+  @@index([jobId])
+  @@index([matchId])
+  @@index([jobId, score])
+  @@index([category])
+  @@map("fantasy_teams")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
